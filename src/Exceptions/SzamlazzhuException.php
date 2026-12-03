@@ -44,6 +44,8 @@ class SzamlazzhuException extends RuntimeException
 
     public const string AGENT_ERROR = 'Agent hiba';
 
+    public const string AGENT_REQUEST_REFUSED = 'A Számla Agent elutasította a kérést';
+
     public const string FILE_CREATION_FAILED = 'A fájl létrehozása sikertelen.';
 
     public const string ATTACHMENT_NOT_EXISTS = 'A csatolandó fájl nem létezik';

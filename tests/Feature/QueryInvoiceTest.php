@@ -5,7 +5,18 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Http;
 use NETipar\Szamlazzhu\Client;
 use NETipar\Szamlazzhu\Enums\LookupType;
+use NETipar\Szamlazzhu\Exceptions\ResponseException;
 use NETipar\Szamlazzhu\Exceptions\ValidationException;
+
+function refusedInXmlBody(): string
+{
+    return '<?xml version="1.0" encoding="UTF-8"?>'
+        .'<xmlszamlavalasz xmlns="http://www.szamlazz.hu/xmlszamlavalasz">'
+        .'<sikeres>false</sikeres>'
+        .'<hibakod>7</hibakod>'
+        .'<hibauzenet><![CDATA[Hiányzó adat: számla xml (ismeretlen számlaszám).]]></hibauzenet>'
+        .'</xmlszamlavalasz>';
+}
 
 it('queries invoice data by invoice number', function () {
     $invoiceXml = '<?xml version="1.0" encoding="UTF-8"?>'
@@ -127,3 +138,41 @@ it('downloads invoice pdf', function () {
         ->and($result->getPdfFile())->not->toBeNull()
         ->and($result->getDocumentNumber())->toBe('E-TESZT-2026-001');
 });
+
+it('throws when the agent refuses an invoice data query in the xml body', function () {
+    Http::fake([
+        'www.szamlazz.hu/*' => Http::response(refusedInXmlBody(), 200, [
+            'Content-Type' => 'application/xml',
+        ]),
+    ]);
+
+    expect(fn () => app(Client::class)->getInvoiceData('NO-SUCH-INVOICE'))
+        ->toThrow(function (ResponseException $exception) {
+            expect($exception->getMessage())->toBe('Agent hiba: [7], Hiányzó adat: számla xml (ismeretlen számlaszám).')
+                ->and($exception->getCode())->toBe(7);
+        });
+});
+
+it('throws when an xml response to an invoice request carries the refusal in its body', function () {
+    config(['szamlazzhu.response_type' => 2]);
+
+    Http::fake([
+        'www.szamlazz.hu/*' => Http::response(refusedInXmlBody(), 200, [
+            'Content-Type' => 'application/xml',
+        ]),
+    ]);
+
+    app(Client::class)->getInvoicePdf('NO-SUCH-INVOICE');
+})->throws(ResponseException::class, 'Agent hiba: [7], Hiányzó adat: számla xml (ismeretlen számlaszám).');
+
+it('throws when the xml body refuses a query without telling why', function () {
+    Http::fake([
+        'www.szamlazz.hu/*' => Http::response(
+            '<?xml version="1.0" encoding="UTF-8"?><xmlszamlavalasz><sikeres>false</sikeres></xmlszamlavalasz>',
+            200,
+            ['Content-Type' => 'application/xml'],
+        ),
+    ]);
+
+    app(Client::class)->getInvoiceData('NO-SUCH-INVOICE');
+})->throws(ResponseException::class, 'Agent hiba: [], A Számla Agent elutasította a kérést');
