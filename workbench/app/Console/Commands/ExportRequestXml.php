@@ -1,0 +1,448 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Workbench\App\Console\Commands;
+
+use Closure;
+use Illuminate\Console\Command;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use NETipar\Szamlazzhu\Client;
+use NETipar\Szamlazzhu\Document\CorrectiveInvoice;
+use NETipar\Szamlazzhu\Document\DeliveryNote;
+use NETipar\Szamlazzhu\Document\FinalInvoice;
+use NETipar\Szamlazzhu\Document\Invoice;
+use NETipar\Szamlazzhu\Document\PrePaymentInvoice;
+use NETipar\Szamlazzhu\Document\Proforma;
+use NETipar\Szamlazzhu\Entity\Buyer;
+use NETipar\Szamlazzhu\Entity\BuyerLedger;
+use NETipar\Szamlazzhu\Entity\Seller;
+use NETipar\Szamlazzhu\Enums\Currency;
+use NETipar\Szamlazzhu\Enums\InvoiceTemplate;
+use NETipar\Szamlazzhu\Enums\Language;
+use NETipar\Szamlazzhu\Enums\PaymentMethod;
+use NETipar\Szamlazzhu\Enums\ResponseType;
+use NETipar\Szamlazzhu\Enums\VatRate;
+use NETipar\Szamlazzhu\Item\InvoiceItem;
+use NETipar\Szamlazzhu\Ledger\InvoiceItemLedger;
+use NETipar\Szamlazzhu\Session\Contracts\SessionStore;
+use NETipar\Szamlazzhu\Session\SessionManager;
+use NETipar\Szamlazzhu\Waybill\MplWaybill;
+use NETipar\Szamlazzhu\Waybill\PppWaybill;
+use NETipar\Szamlazzhu\Waybill\SprinterWaybill;
+use NETipar\Szamlazzhu\Waybill\TransoflexWaybill;
+use RuntimeException;
+
+/**
+ * Writes the request XML the package sends for a fixed set of reference documents, one file per
+ * document.
+ *
+ * The files show the wire format as it is: validate them against the XSDs szamlazz.hu publishes,
+ * compare them before and after a change, or check another client of the same API against them.
+ * Keep the names and the documents as they are, and add a document when a request has none yet.
+ */
+class ExportRequestXml extends Command
+{
+    /**
+     * The form field the Számla Agent reads an invoice request from.
+     */
+    private const string INVOICE_FIELD = 'action-xmlagentxmlfile';
+
+    /**
+     * The settings every document is sent with. Nothing is stored and no session is kept.
+     *
+     * @var array<string, mixed>
+     */
+    private const array CONFIG = [
+        'api_key' => 'test-api-key',
+        'download_pdf' => true,
+        'response_type' => 1,
+        'aggregator' => '',
+        'save_pdf' => false,
+        'save_request_xml' => false,
+        'save_response_xml' => false,
+        'session' => ['driver' => 'null'],
+        'log_channel' => null,
+    ];
+
+    protected $signature = 'szamlazzhu:export-request-xml
+        {directory : The directory the XML files are written to}';
+
+    protected $description = 'Write the request XML of the reference documents';
+
+    /**
+     * The request document of the request the client sent last.
+     */
+    private ?string $sentXml = null;
+
+    public function handle(): int
+    {
+        $directory = rtrim((string) $this->argument('directory'), '/');
+
+        File::ensureDirectoryExists($directory);
+
+        Http::fake(fn (Request $request) => $this->answer($request));
+
+        foreach ($this->documents() as $name => [$send, $config]) {
+            File::put("{$directory}/{$name}.xml", $this->requestXml($send, $config));
+
+            $this->line("{$name}.xml");
+        }
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * The request document the client sends, through its public API.
+     *
+     * @param  Closure(Client): mixed  $send
+     * @param  array<string, mixed>  $config
+     */
+    private function requestXml(Closure $send, array $config): string
+    {
+        config(['szamlazzhu' => array_replace_recursive(
+            (array) config('szamlazzhu'),
+            self::CONFIG,
+            $config,
+        )]);
+
+        // The client and its session copy the settings when they are built.
+        foreach ([Client::class, SessionManager::class, SessionStore::class] as $service) {
+            app()->forgetInstance($service);
+        }
+
+        $this->sentXml = null;
+
+        $send(app(Client::class));
+
+        return $this->sentXml ?? throw new RuntimeException('The client sent no request document.');
+    }
+
+    /**
+     * Keeps the request document, and answers as the Számla Agent answers a created invoice.
+     */
+    private function answer(Request $request): mixed
+    {
+        /** @var array<int, array{name: string, contents: string}> $parts */
+        $parts = $request->data();
+
+        foreach ($parts as $part) {
+            if ($part['name'] === self::INVOICE_FIELD) {
+                $this->sentXml = $part['contents'];
+            }
+        }
+
+        $headers = ['szlahu_szamlaszam' => 'E-TESZT-2026-001'];
+
+        if ((int) config('szamlazzhu.response_type') === ResponseType::Xml->value) {
+            return Http::response(
+                '<?xml version="1.0" encoding="UTF-8"?><xmlszamlavalasz><sikeres>true</sikeres></xmlszamlavalasz>',
+                200,
+                $headers,
+            );
+        }
+
+        return Http::response('%PDF-1.4', 200, [...$headers, 'Content-Type' => 'application/pdf']);
+    }
+
+    /**
+     * @return array<string, array{Closure(Client): mixed, array<string, mixed>}>
+     */
+    private function documents(): array
+    {
+        return [
+            'invoice_minimal' => [
+                fn (Client $client) => $client->generateInvoice(new Invoice),
+                [],
+            ],
+            'invoice_full' => [
+                fn (Client $client) => $client->generateInvoice($this->fullInvoice()),
+                [],
+            ],
+            'invoice_xml_response_settings' => [
+                fn (Client $client) => $client->generateInvoice($this->invoiceForXmlResponse()),
+                ['download_pdf' => false, 'response_type' => 2, 'aggregator' => 'WooCommerce'],
+            ],
+            'invoice_empty_parts' => [
+                fn (Client $client) => $client->generateInvoice(
+                    (new Invoice)->setSeller(new Seller)->setBuyer(new Buyer)->addItem(new InvoiceItem),
+                ),
+                [],
+            ],
+            'prepayment_invoice' => [
+                fn (Client $client) => $client->generatePrePaymentInvoice($this->prePaymentInvoice()),
+                [],
+            ],
+            'final_invoice' => [
+                fn (Client $client) => $client->generateFinalInvoice($this->finalInvoice()),
+                [],
+            ],
+            'corrective_invoice' => [
+                fn (Client $client) => $client->generateCorrectiveInvoice($this->correctiveInvoice()),
+                [],
+            ],
+            'proforma' => [
+                fn (Client $client) => $client->generateProforma($this->withRequiredParts(new Proforma)),
+                [],
+            ],
+            'delivery_note' => [
+                fn (Client $client) => $client->generateDeliveryNote($this->withRequiredParts(new DeliveryNote)),
+                [],
+            ],
+            'invoice_waybill_mpl' => [
+                fn (Client $client) => $client->generateInvoice(
+                    $this->withRequiredParts(new Invoice)->setWaybill($this->mplWaybill()),
+                ),
+                [],
+            ],
+            'invoice_waybill_ppp' => [
+                fn (Client $client) => $client->generateInvoice(
+                    $this->withRequiredParts(new Invoice)->setWaybill($this->pppWaybill()),
+                ),
+                [],
+            ],
+            'invoice_waybill_sprinter' => [
+                fn (Client $client) => $client->generateInvoice(
+                    $this->withRequiredParts(new Invoice)->setWaybill($this->sprinterWaybill()),
+                ),
+                [],
+            ],
+            'invoice_waybill_transoflex' => [
+                fn (Client $client) => $client->generateInvoice(
+                    $this->withRequiredParts(new Invoice)->setWaybill($this->transoflexWaybill()),
+                ),
+                [],
+            ],
+            'invoice_waybill_empty' => [
+                fn (Client $client) => $client->generateInvoice(
+                    $this->withRequiredParts(new Invoice)->setWaybill(new PppWaybill),
+                ),
+                [],
+            ],
+        ];
+    }
+
+    /**
+     * Fills in every part the agent XSD requires, so that the document validates against it.
+     *
+     * @template TInvoice of Invoice
+     *
+     * @param  TInvoice  $invoice
+     * @return TInvoice
+     */
+    private function withRequiredParts(Invoice $invoice): Invoice
+    {
+        $invoice->header
+            ->setIssueDate('2026-02-09')
+            ->setFulfillment('2026-02-09')
+            ->setPaymentDue('2026-02-17')
+            ->setPaymentMethod(PaymentMethod::BankTransfer)
+            ->setCurrency(Currency::HUF)
+            ->setLanguage(Language::Hungarian);
+
+        return $invoice
+            ->setSeller(new Seller)
+            ->setBuyer(new Buyer(
+                name: 'Vevő Kft.',
+                zipCode: '1011',
+                city: 'Budapest',
+                address: 'Fő utca 1.',
+            ))
+            ->addItem(
+                (new InvoiceItem)
+                    ->setName('Tanácsadás')
+                    ->setQuantity(1.0)
+                    ->setQuantityUnit('óra')
+                    ->setNetUnitPrice(10000.0)
+                    ->setVat(VatRate::Percent27->value)
+                    ->setNetPrice(10000.0)
+                    ->setVatAmount(2700.0)
+                    ->setGrossAmount(12700.0),
+            );
+    }
+
+    private function fullInvoice(): Invoice
+    {
+        $invoice = new Invoice;
+
+        $invoice->header
+            ->setIssueDate('2026-02-09')
+            ->setFulfillment('2026-02-10')
+            ->setPaymentDue('2026-02-17')
+            ->setPaymentMethod(PaymentMethod::BankTransfer)
+            ->setCurrency(Currency::EUR)
+            ->setLanguage(Language::English)
+            ->setComment('Megjegyzés & <jel> "idézet"')
+            ->setExchangeBank('MNB')
+            ->setExchangeRate(385.5)
+            ->setOrderNumber('ORDER-1')
+            ->setProformaNumber('D-TESZT-1')
+            ->setExtraLogo('logo.png')
+            ->setPrefix('TESZT')
+            ->setCorrectionToPay(-5.0)
+            ->setPaid(true)
+            ->setEuVat(true)
+            ->setInvoiceTemplate(InvoiceTemplate::Traditional)
+            ->setPreviewPdf(true)
+            ->setSimpleItems(true);
+
+        $invoice->setSeller(new Seller(
+            bankName: 'OTP Bank',
+            bankAccountNumber: '11111111-22222222-33333333',
+            emailReplyTo: 'szamla@example.com',
+            emailSubject: 'Számla értesítő',
+            emailContent: 'Köszönjük a vásárlást!',
+            signatoryName: 'Eladó Elek',
+        ));
+
+        $invoice->setBuyer(new Buyer(
+            name: 'Vevő Kft.',
+            country: 'Magyarország',
+            zipCode: '1011',
+            city: 'Budapest',
+            address: 'Fő utca 1.',
+            email: 'vevo@example.com',
+            sendEmail: true,
+            taxNumber: '12345678-1-42',
+            groupId: '17780000-5-44',
+            taxNumberEu: 'HU12345678',
+            postalName: 'Vevő Kft. iroda',
+            postalCountry: 'Magyarország',
+            postalZipCode: '1022',
+            postalCity: 'Budapest',
+            postalAddress: 'Posta utca 2.',
+            signatoryName: 'Vevő Vilma',
+            phoneNumber: '+36 1 234 5678',
+            comment: 'Vevő megjegyzés',
+            ledgerData: new BuyerLedger(
+                bookingDate: '2026-02-09',
+                buyerId: 'B-1',
+                buyerLedgerNumber: '311',
+                continuedFulfillment: true,
+                settlementPeriodStart: '2026-02-01',
+                settlementPeriodEnd: '2026-02-28',
+            ),
+            taxPayer: 1,
+            id: 'CUST-1',
+        ));
+
+        $ledger = new InvoiceItemLedger('ESEMENY', 'AFA-ESEMENY', '911', '467');
+        $ledger->settlementPeriodStart = '2026-02-01';
+        $ledger->settlementPeriodEnd = '2026-02-28';
+
+        $product = (new InvoiceItem)
+            ->setName('Termék')
+            ->setId('SKU-1')
+            ->setQuantity(2.0)
+            ->setQuantityUnit('db')
+            ->setNetUnitPrice(10000.0)
+            ->setVat(VatRate::Percent27->value)
+            ->setNetPrice(20000.0)
+            ->setVatAmount(5400.0)
+            ->setGrossAmount(25400.0)
+            ->setComment('Tétel megjegyzés')
+            ->setDataDeletionCode(3);
+        $product->ledgerData = $ledger;
+
+        $service = (new InvoiceItem)
+            ->setName('Szolgáltatás')
+            ->setQuantity(1.5)
+            ->setQuantityUnit('óra')
+            ->setNetUnitPrice(99.99)
+            ->setVat(VatRate::AAM->value)
+            ->setNetPrice(149.99)
+            ->setVatAmount(0.0)
+            ->setGrossAmount(149.99);
+
+        return $invoice->addItem($product)->addItem($service);
+    }
+
+    private function invoiceForXmlResponse(): Invoice
+    {
+        $invoice = new Invoice;
+
+        $invoice->header
+            ->setIssueDate('2026-02-09')
+            ->setPaymentMethod('Stripe')
+            ->setCurrency(Currency::HUF);
+
+        return $invoice;
+    }
+
+    private function prePaymentInvoice(): PrePaymentInvoice
+    {
+        $invoice = $this->withRequiredParts(new PrePaymentInvoice);
+
+        $invoice->header->setOrderNumber('ORDER-1');
+
+        return $invoice;
+    }
+
+    private function finalInvoice(): FinalInvoice
+    {
+        $invoice = $this->withRequiredParts(new FinalInvoice);
+
+        $invoice->header
+            ->setOrderNumber('ORDER-1')
+            ->setPrePaymentInvoiceNumber('E-TESZT-2026-1');
+
+        return $invoice;
+    }
+
+    private function correctiveInvoice(): CorrectiveInvoice
+    {
+        $invoice = $this->withRequiredParts(new CorrectiveInvoice);
+
+        $invoice->header->setCorrectivedNumber('E-TESZT-2026-2');
+
+        return $invoice;
+    }
+
+    private function mplWaybill(): MplWaybill
+    {
+        $waybill = new MplWaybill('Budapest', '1234567890', 'Törékeny');
+        $waybill->buyerCode = 'VEVO-1';
+        $waybill->weight = '2.5';
+        $waybill->service = 'K-TEL';
+        $waybill->insuredValue = 1500.5;
+
+        return $waybill;
+    }
+
+    private function pppWaybill(): PppWaybill
+    {
+        $waybill = new PppWaybill('Szeged', '2345678901', 'Csomagpont');
+        $waybill->barcodePrefix = 'PPP';
+        $waybill->barcodePostfix = '001';
+
+        return $waybill;
+    }
+
+    private function sprinterWaybill(): SprinterWaybill
+    {
+        $waybill = new SprinterWaybill('Debrecen', '3456789012', 'Reggel');
+        $waybill->id = 'SPR-1';
+        $waybill->senderId = 'FELADO-1';
+        $waybill->shipmentZip = '4000';
+        $waybill->packetNumber = 2;
+        $waybill->barcodePostfix = '002';
+        $waybill->shippingTime = '1 nap';
+
+        return $waybill;
+    }
+
+    private function transoflexWaybill(): TransoflexWaybill
+    {
+        $waybill = new TransoflexWaybill('Győr', '4567890123', 'Raklap');
+        $waybill->id = 'TOF-1';
+        $waybill->shippingId = 'SHIP-1';
+        $waybill->packetNumber = 3;
+        $waybill->countryCode = 'HU';
+        $waybill->zip = '9000';
+        $waybill->service = 'EXPRESS';
+
+        return $waybill;
+    }
+}

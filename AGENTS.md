@@ -15,6 +15,7 @@ This repository is a Laravel package. Keep the package focused, idiomatic, and e
 - The package ports the official szamlazz.hu PHP SDK (`kboss/szamlaagent_v2`, [Kboss-hu-Kft/agentapi_v2](https://github.com/Kboss-hu-Kft/agentapi_v2)); the ported SDK version is stated in `README.md`. Port new SDK versions from the SDK source diff and its [changelog](https://docs.szamlazz.hu/hu/php/changelog), and check new XML elements against the published XSDs.
 - The szamlazz.hu XSDs mandate the XML element order: keep the key order of `toXmlArray()` and of the settings builders in `Client`. `tests/Feature/RequestWireFormatTest.php` guards the request wire format and must stay green.
 - Public API names are English (`setPaymentMethod()`), the emitted XML keys keep the Hungarian schema names (`fizmod`). Exception messages mirror the SDK's Hungarian messages as constants on `SzamlazzhuException`.
+- The workbench command `szamlazzhu:export-request-xml` writes the request XML of a fixed set of reference documents, one file per document, through the client's public API. Use the files to validate the wire format against the published XSDs and to see what a change does to it. Keep the names and the documents as they are, and add a document when a request has none yet.
 
 ## Quick Commands
 
@@ -24,6 +25,7 @@ This repository is a Laravel package. Keep the package focused, idiomatic, and e
 - Pest tests: `composer test:unit`
 - Workbench build: `composer build`
 - Workbench server: `composer serve`
+- Reference request XML: `vendor/bin/testbench szamlazzhu:export-request-xml <directory>`, then `composer dump-autoload`, because a Testbench command leaves the workbench `.env` in the skeleton and the tests would run against it
 
 ## Local Skills
 
