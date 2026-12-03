@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace NETipar\Szamlazzhu\Response;
 
 use NETipar\Szamlazzhu\Enums\ResponseType;
+use NETipar\Szamlazzhu\Exceptions\SzamlazzhuException;
 use NETipar\Szamlazzhu\Response\Contracts\ResponseContract;
 
 class InvoiceResponse implements ResponseContract
@@ -88,6 +89,10 @@ class InvoiceResponse implements ResponseContract
             $response->errorCode = $headers['szlahu_error_code'];
         }
 
+        if ($type === ResponseType::Xml && ! $response->isError()) {
+            $response->readRefusalFromXml($data);
+        }
+
         if ($isPdf && $pdfFile !== '') {
             $response->pdfData = $pdfFile;
         }
@@ -97,6 +102,27 @@ class InvoiceResponse implements ResponseContract
         }
 
         return $response;
+    }
+
+    /**
+     * An XML answer may carry the refusal in its body alone, as the invoice data query does:
+     * `sikeres` is false, and `hibakod` and `hibauzenet` tell why.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function readRefusalFromXml(array $data): void
+    {
+        if (($data['sikeres'] ?? null) !== 'false') {
+            return;
+        }
+
+        $code = $data['hibakod'] ?? null;
+        $message = $data['hibauzenet'] ?? null;
+
+        $this->errorCode = is_scalar($code) ? trim((string) $code) : null;
+        $this->errorMessage = is_scalar($message) && trim((string) $message) !== ''
+            ? trim((string) $message)
+            : SzamlazzhuException::AGENT_REQUEST_REFUSED;
     }
 
     /**
