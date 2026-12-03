@@ -11,13 +11,16 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use NETipar\Szamlazzhu\Client;
 use NETipar\Szamlazzhu\CreditNote\InvoiceCreditNote;
+use NETipar\Szamlazzhu\CreditNote\ReceiptCreditNote;
 use NETipar\Szamlazzhu\Document\CorrectiveInvoice;
 use NETipar\Szamlazzhu\Document\DeliveryNote;
 use NETipar\Szamlazzhu\Document\FinalInvoice;
 use NETipar\Szamlazzhu\Document\Invoice;
 use NETipar\Szamlazzhu\Document\PrePaymentInvoice;
 use NETipar\Szamlazzhu\Document\Proforma;
+use NETipar\Szamlazzhu\Document\Receipt;
 use NETipar\Szamlazzhu\Document\ReverseInvoice;
+use NETipar\Szamlazzhu\Document\ReverseReceipt;
 use NETipar\Szamlazzhu\Entity\Buyer;
 use NETipar\Szamlazzhu\Entity\BuyerLedger;
 use NETipar\Szamlazzhu\Entity\Seller;
@@ -27,8 +30,12 @@ use NETipar\Szamlazzhu\Enums\Language;
 use NETipar\Szamlazzhu\Enums\LookupType;
 use NETipar\Szamlazzhu\Enums\PaymentMethod;
 use NETipar\Szamlazzhu\Enums\VatRate;
+use NETipar\Szamlazzhu\Header\ReceiptHeader;
+use NETipar\Szamlazzhu\Header\ReverseReceiptHeader;
 use NETipar\Szamlazzhu\Item\InvoiceItem;
+use NETipar\Szamlazzhu\Item\ReceiptItem;
 use NETipar\Szamlazzhu\Ledger\InvoiceItemLedger;
+use NETipar\Szamlazzhu\Ledger\ReceiptItemLedger;
 use NETipar\Szamlazzhu\Session\Contracts\SessionStore;
 use NETipar\Szamlazzhu\Session\SessionManager;
 use NETipar\Szamlazzhu\Waybill\MplWaybill;
@@ -124,7 +131,8 @@ class ExportRequestXml extends Command
 
     /**
      * Keeps the request document, and answers with a body every request accepts: the client
-     * reads it as XML where it expects XML, and as the PDF where it expects the PDF.
+     * reads it as XML where it expects XML, and as the PDF where it expects the PDF. The body
+     * reports success the way the receipt requests and the taxpayer query look for it.
      */
     private function answer(Request $request): mixed
     {
@@ -138,7 +146,8 @@ class ExportRequestXml extends Command
         }
 
         return Http::response(
-            '<?xml version="1.0" encoding="UTF-8"?><xmlszamlavalasz><sikeres>true</sikeres></xmlszamlavalasz>',
+            '<?xml version="1.0" encoding="UTF-8"?><valasz><sikeres>true</sikeres>'
+                .'<result><funcCode>OK</funcCode></result></valasz>',
             200,
             ['szlahu_szamlaszam' => 'E-TESZT-2026-001', 'Content-Type' => 'application/pdf'],
         );
@@ -289,6 +298,54 @@ class ExportRequestXml extends Command
             'invoice_pdf_xml_response' => [
                 fn (Client $client) => $client->getInvoicePdf('E-TESZT-2026-001'),
                 ['response_type' => 2],
+            ],
+            'receipt' => [
+                fn (Client $client) => $client->generateReceipt($this->receipt()),
+                [],
+            ],
+            'receipt_minimal' => [
+                fn (Client $client) => $client->generateReceipt($this->minimalReceipt()),
+                [],
+            ],
+            'receipt_without_pdf' => [
+                fn (Client $client) => $client->generateReceipt($this->minimalReceipt()),
+                ['download_pdf' => false],
+            ],
+            'reverse_receipt' => [
+                fn (Client $client) => $client->generateReverseReceipt($this->reverseReceipt()),
+                [],
+            ],
+            'reverse_receipt_minimal' => [
+                fn (Client $client) => $client->generateReverseReceipt(
+                    new ReverseReceipt((new ReverseReceiptHeader)->setReceiptNumber('NYGTA-2026-001')),
+                ),
+                [],
+            ],
+            'send_receipt' => [
+                fn (Client $client) => $client->sendReceipt($this->receiptToSend()),
+                [],
+            ],
+            'send_receipt_minimal' => [
+                fn (Client $client) => $client->sendReceipt(
+                    new Receipt((new ReceiptHeader)->setReceiptNumber('NYGTA-2026-001')),
+                ),
+                [],
+            ],
+            'receipt_data_by_number' => [
+                fn (Client $client) => $client->getReceiptData('NYGTA-2026-001'),
+                [],
+            ],
+            'receipt_data_by_order_number' => [
+                fn (Client $client) => $client->getReceiptData('ORDER-1', LookupType::OrderNumber),
+                [],
+            ],
+            'receipt_data_without_pdf' => [
+                fn (Client $client) => $client->getReceiptData('NYGTA-2026-001'),
+                ['download_pdf' => false],
+            ],
+            'taxpayer' => [
+                fn (Client $client) => $client->getTaxPayer('12345678-1-42'),
+                [],
             ],
         ];
     }
@@ -490,6 +547,104 @@ class ExportRequestXml extends Command
         $invoice->header->setInvoiceNumber($invoiceNumber);
 
         return $invoice;
+    }
+
+    private function receipt(): Receipt
+    {
+        $receipt = new Receipt;
+
+        $receipt->header
+            ->setCallId('CALL-1')
+            ->setPrefix('NYGTA')
+            ->setPaymentMethod(PaymentMethod::Cash)
+            ->setCurrency(Currency::EUR)
+            ->setExchangeBank('MNB')
+            ->setExchangeRate(385.5)
+            ->setComment('Nyugta megjegyzés')
+            ->setPdfTemplate('A')
+            ->setBuyerLedgerId('B-1')
+            ->setOrderNumber('ORDER-1');
+
+        $product = (new ReceiptItem)
+            ->setName('Termék')
+            ->setId('SKU-1')
+            ->setQuantity(2.0)
+            ->setQuantityUnit('db')
+            ->setNetUnitPrice(10000.0)
+            ->setVat(VatRate::Percent27->value)
+            ->setNetPrice(20000.0)
+            ->setVatAmount(5400.0)
+            ->setGrossAmount(25400.0)
+            ->setComment('Tétel megjegyzés')
+            ->setDataDeletionCode(3);
+        $product->ledgerData = new ReceiptItemLedger('911', '467');
+
+        $service = (new ReceiptItem)
+            ->setName('Szolgáltatás')
+            ->setQuantity(1.5)
+            ->setQuantityUnit('óra')
+            ->setNetUnitPrice(99.99)
+            ->setVat(VatRate::AAM->value)
+            ->setNetPrice(149.99)
+            ->setVatAmount(0.0)
+            ->setGrossAmount(149.99);
+
+        $receipt->addItem($product)->addItem($service);
+
+        return $receipt
+            ->addCreditNote(new ReceiptCreditNote(amount: 20000.0, description: 'Készpénzben'))
+            ->addCreditNote(new ReceiptCreditNote(PaymentMethod::CreditCard->value, 5549.99));
+    }
+
+    private function minimalReceipt(): Receipt
+    {
+        $receipt = new Receipt;
+
+        $receipt->header
+            ->setPrefix('NYGTA')
+            ->setPaymentMethod(PaymentMethod::Cash)
+            ->setCurrency(Currency::HUF);
+
+        $receipt->addItem(
+            (new ReceiptItem)
+                ->setName('Tanácsadás')
+                ->setQuantity(1.0)
+                ->setQuantityUnit('óra')
+                ->setNetUnitPrice(10000.0)
+                ->setVat(VatRate::Percent27->value)
+                ->setNetPrice(10000.0)
+                ->setVatAmount(2700.0)
+                ->setGrossAmount(12700.0),
+        );
+
+        return $receipt;
+    }
+
+    private function reverseReceipt(): ReverseReceipt
+    {
+        $receipt = new ReverseReceipt;
+
+        $receipt->header
+            ->setReceiptNumber('NYGTA-2026-001')
+            ->setPdfTemplate('A')
+            ->setCallId('CALL-2');
+
+        return $receipt;
+    }
+
+    private function receiptToSend(): Receipt
+    {
+        $receipt = new Receipt;
+
+        $receipt->header->setReceiptNumber('NYGTA-2026-001');
+
+        return $receipt
+            ->setBuyer(new Buyer(email: 'vevo@example.com'))
+            ->setSeller(new Seller(
+                emailReplyTo: 'szamla@example.com',
+                emailSubject: 'Nyugta értesítő',
+                emailContent: 'Köszönjük a vásárlást!',
+            ));
     }
 
     private function mplWaybill(): MplWaybill
