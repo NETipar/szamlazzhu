@@ -152,3 +152,70 @@ XML;
     expect($data['result']['result']['funcCode'])->toBe('OK')
         ->and($data['result']['taxpayerName'])->toBe('Teszt  Kft.');
 });
+
+it('throws the numeric agent error code as the exception code', function () {
+    $rawResponse = [
+        'headers' => [
+            'szlahu_error' => 'Some error message',
+            'szlahu_error_code' => '57',
+        ],
+        'body' => 'error',
+    ];
+
+    $apiResponse = new ApiResponse($rawResponse, ResponseType::Text);
+
+    expect(fn () => $apiResponse->handleResponse())->toThrow(function (ResponseException $exception) {
+        expect($exception->getMessage())->toBe('Agent hiba: [57], Some error message')
+            ->and($exception->getCode())->toBe(57);
+    });
+});
+
+it('reads cdata error fields from an xml receipt response', function () {
+    $body = '<?xml version="1.0" encoding="UTF-8"?>'
+        .'<xmlnyugtavalasz>'
+        .'<sikeres>false</sikeres>'
+        .'<hibakod><![CDATA[338]]></hibakod>'
+        .'<hibauzenet><![CDATA[Ismételt hívásazonosító]]></hibauzenet>'
+        .'</xmlnyugtavalasz>';
+
+    $rawResponse = [
+        'headers' => [
+            'schema-type' => 'receipt',
+        ],
+        'body' => $body,
+    ];
+
+    $apiResponse = new ApiResponse($rawResponse, ResponseType::Xml);
+
+    expect(fn () => $apiResponse->handleResponse())->toThrow(function (ResponseException $exception) {
+        expect($exception->getMessage())->toBe('Agent hiba: [338], Ismételt hívásazonosító')
+            ->and($exception->getCode())->toBe(338);
+    });
+});
+
+it('keeps a non-numeric taxpayer error code in the message with exception code zero', function () {
+    $body = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<QueryTaxpayerResponse xmlns="http://schemas.nav.gov.hu/OSA/3.0/api" xmlns:ns2="http://schemas.nav.gov.hu/NTCA/1.0/common">
+    <ns2:result>
+        <ns2:funcCode>ERROR</ns2:funcCode>
+        <ns2:errorCode>INVALID_REQUEST</ns2:errorCode>
+        <ns2:message><![CDATA[Hibás kérés]]></ns2:message>
+    </ns2:result>
+</QueryTaxpayerResponse>
+XML;
+
+    $rawResponse = [
+        'headers' => [
+            'schema-type' => 'taxpayer',
+        ],
+        'body' => $body,
+    ];
+
+    $apiResponse = new ApiResponse($rawResponse, ResponseType::TaxPayerXml);
+
+    expect(fn () => $apiResponse->handleResponse())->toThrow(function (ResponseException $exception) {
+        expect($exception->getMessage())->toBe('Agent hiba: [INVALID_REQUEST], Hibás kérés')
+            ->and($exception->getCode())->toBe(0);
+    });
+});

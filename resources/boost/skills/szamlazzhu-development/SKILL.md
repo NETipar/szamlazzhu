@@ -335,7 +335,7 @@ try {
 } catch (ConnectionException $e) {
     // Network / connection error
 } catch (ResponseException $e) {
-    // API response error
+    // API response error; on an Agent error $e->getCode() is the szamlazz.hu error code (0 if not numeric)
 } catch (ValidationException $e) {
     // Input validation error
 } catch (XmlBuildException $e) {

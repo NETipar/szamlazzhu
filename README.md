@@ -12,7 +12,7 @@
 
 Modern Laravel package for the [szamlazz.hu](https://www.szamlazz.hu) invoicing API. Generate invoices, receipts, proforma invoices, delivery notes, query invoice data, download PDFs, and more.
 
-Based on the official [szamlazz.hu PHP SDK](https://docs.szamlazz.hu/hu/php/changelog#2125---20261005) v2.12.5, rebuilt for Laravel with modern PHP 8.3+ features.
+Based on the official [szamlazz.hu PHP SDK](https://docs.szamlazz.hu/hu/php/changelog#2127---20261110) v2.12.7, rebuilt for Laravel with modern PHP 8.3+ features.
 
 ## Quick Example
 
@@ -402,7 +402,7 @@ try {
 } catch (ConnectionException $e) {
     // Network / connection error
 } catch (ResponseException $e) {
-    // API response error
+    // API response error; on an Agent error $e->getCode() is the szamlazz.hu error code (0 if not numeric)
 } catch (ValidationException $e) {
     // Input validation error
 } catch (XmlBuildException $e) {

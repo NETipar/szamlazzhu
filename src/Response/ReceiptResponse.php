@@ -57,7 +57,7 @@ class ReceiptResponse implements ResponseContract
 
         if ($type === ResponseType::Text && isset($data['body'])) {
             $xmlContent = base64_decode($data['body']);
-            $params = new SimpleXMLElement($xmlContent);
+            $params = new SimpleXMLElement($xmlContent, LIBXML_NOCDATA);
             $data = self::toArray($params);
         }
 
