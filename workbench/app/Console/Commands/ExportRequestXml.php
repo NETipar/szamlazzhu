@@ -10,20 +10,22 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use NETipar\Szamlazzhu\Client;
+use NETipar\Szamlazzhu\CreditNote\InvoiceCreditNote;
 use NETipar\Szamlazzhu\Document\CorrectiveInvoice;
 use NETipar\Szamlazzhu\Document\DeliveryNote;
 use NETipar\Szamlazzhu\Document\FinalInvoice;
 use NETipar\Szamlazzhu\Document\Invoice;
 use NETipar\Szamlazzhu\Document\PrePaymentInvoice;
 use NETipar\Szamlazzhu\Document\Proforma;
+use NETipar\Szamlazzhu\Document\ReverseInvoice;
 use NETipar\Szamlazzhu\Entity\Buyer;
 use NETipar\Szamlazzhu\Entity\BuyerLedger;
 use NETipar\Szamlazzhu\Entity\Seller;
 use NETipar\Szamlazzhu\Enums\Currency;
 use NETipar\Szamlazzhu\Enums\InvoiceTemplate;
 use NETipar\Szamlazzhu\Enums\Language;
+use NETipar\Szamlazzhu\Enums\LookupType;
 use NETipar\Szamlazzhu\Enums\PaymentMethod;
-use NETipar\Szamlazzhu\Enums\ResponseType;
 use NETipar\Szamlazzhu\Enums\VatRate;
 use NETipar\Szamlazzhu\Item\InvoiceItem;
 use NETipar\Szamlazzhu\Ledger\InvoiceItemLedger;
@@ -46,9 +48,9 @@ use RuntimeException;
 class ExportRequestXml extends Command
 {
     /**
-     * The form field the Számla Agent reads an invoice request from.
+     * The prefix of the form field the Számla Agent reads a request document from.
      */
-    private const string INVOICE_FIELD = 'action-xmlagentxmlfile';
+    private const string REQUEST_FIELD_PREFIX = 'action-';
 
     /**
      * The settings every document is sent with. Nothing is stored and no session is kept.
@@ -121,7 +123,8 @@ class ExportRequestXml extends Command
     }
 
     /**
-     * Keeps the request document, and answers as the Számla Agent answers a created invoice.
+     * Keeps the request document, and answers with a body every request accepts: the client
+     * reads it as XML where it expects XML, and as the PDF where it expects the PDF.
      */
     private function answer(Request $request): mixed
     {
@@ -129,22 +132,16 @@ class ExportRequestXml extends Command
         $parts = $request->data();
 
         foreach ($parts as $part) {
-            if ($part['name'] === self::INVOICE_FIELD) {
+            if (str_starts_with($part['name'], self::REQUEST_FIELD_PREFIX)) {
                 $this->sentXml = $part['contents'];
             }
         }
 
-        $headers = ['szlahu_szamlaszam' => 'E-TESZT-2026-001'];
-
-        if ((int) config('szamlazzhu.response_type') === ResponseType::Xml->value) {
-            return Http::response(
-                '<?xml version="1.0" encoding="UTF-8"?><xmlszamlavalasz><sikeres>true</sikeres></xmlszamlavalasz>',
-                200,
-                $headers,
-            );
-        }
-
-        return Http::response('%PDF-1.4', 200, [...$headers, 'Content-Type' => 'application/pdf']);
+        return Http::response(
+            '<?xml version="1.0" encoding="UTF-8"?><xmlszamlavalasz><sikeres>true</sikeres></xmlszamlavalasz>',
+            200,
+            ['szlahu_szamlaszam' => 'E-TESZT-2026-001', 'Content-Type' => 'application/pdf'],
+        );
     }
 
     /**
@@ -220,6 +217,78 @@ class ExportRequestXml extends Command
                     $this->withRequiredParts(new Invoice)->setWaybill(new PppWaybill),
                 ),
                 [],
+            ],
+            'reverse_invoice' => [
+                fn (Client $client) => $client->generateReverseInvoice($this->reverseInvoice()),
+                [],
+            ],
+            'reverse_invoice_minimal' => [
+                fn (Client $client) => $client->generateReverseInvoice(new ReverseInvoice),
+                [],
+            ],
+            'reverse_invoice_xml_response_settings' => [
+                fn (Client $client) => $client->generateReverseInvoice($this->reverseInvoice()),
+                ['download_pdf' => false, 'response_type' => 2, 'aggregator' => 'WooCommerce'],
+            ],
+            'pay_invoice' => [
+                fn (Client $client) => $client->payInvoice(
+                    $this->invoiceNumbered('E-TESZT-2026-001')
+                        ->addCreditNote(new InvoiceCreditNote('2026-02-10', 12700.0, description: 'Első részlet'))
+                        ->addCreditNote(new InvoiceCreditNote('2026-02-11', 1500.5, PaymentMethod::Cash->value)),
+                ),
+                [],
+            ],
+            'pay_invoice_not_additive' => [
+                fn (Client $client) => $client->payInvoice(
+                    $this->invoiceNumbered('E-TESZT-2026-001')
+                        ->setAdditive(false)
+                        ->addCreditNote(new InvoiceCreditNote('2026-02-10', 12700.0)),
+                ),
+                ['aggregator' => 'WooCommerce'],
+            ],
+            'pay_invoice_without_credit_notes' => [
+                fn (Client $client) => $client->payInvoice($this->invoiceNumbered('E-TESZT-2026-001')),
+                [],
+            ],
+            'delete_proforma_by_number' => [
+                fn (Client $client) => $client->deleteProforma('D-TESZT-1'),
+                [],
+            ],
+            'delete_proforma_by_order_number' => [
+                fn (Client $client) => $client->deleteProforma('ORDER-1', LookupType::OrderNumber),
+                [],
+            ],
+            'invoice_data_by_number' => [
+                fn (Client $client) => $client->getInvoiceData('E-TESZT-2026-001'),
+                [],
+            ],
+            'invoice_data_by_order_number' => [
+                fn (Client $client) => $client->getInvoiceData('ORDER-1', LookupType::OrderNumber),
+                [],
+            ],
+            'invoice_data_by_external_id' => [
+                fn (Client $client) => $client->getInvoiceData('EXT-1', LookupType::ExternalId),
+                [],
+            ],
+            'invoice_data_with_pdf' => [
+                fn (Client $client) => $client->getInvoiceData('E-TESZT-2026-001', downloadPdf: true),
+                [],
+            ],
+            'invoice_pdf_by_number' => [
+                fn (Client $client) => $client->getInvoicePdf('E-TESZT-2026-001'),
+                [],
+            ],
+            'invoice_pdf_by_order_number' => [
+                fn (Client $client) => $client->getInvoicePdf('ORDER-1', LookupType::OrderNumber),
+                [],
+            ],
+            'invoice_pdf_by_external_id' => [
+                fn (Client $client) => $client->getInvoicePdf('EXT-1', LookupType::ExternalId),
+                [],
+            ],
+            'invoice_pdf_xml_response' => [
+                fn (Client $client) => $client->getInvoicePdf('E-TESZT-2026-001'),
+                ['response_type' => 2],
             ],
         ];
     }
@@ -396,6 +465,29 @@ class ExportRequestXml extends Command
         $invoice = $this->withRequiredParts(new CorrectiveInvoice);
 
         $invoice->header->setCorrectivedNumber('E-TESZT-2026-2');
+
+        return $invoice;
+    }
+
+    private function reverseInvoice(): ReverseInvoice
+    {
+        $invoice = new ReverseInvoice;
+
+        $invoice->header
+            ->setInvoiceNumber('E-TESZT-2026-001')
+            ->setIssueDate('2026-02-09')
+            ->setFulfillment('2026-02-09')
+            ->setComment('Sztornó megjegyzés')
+            ->setInvoiceTemplate(InvoiceTemplate::Traditional);
+
+        return $invoice;
+    }
+
+    private function invoiceNumbered(string $invoiceNumber): Invoice
+    {
+        $invoice = new Invoice;
+
+        $invoice->header->setInvoiceNumber($invoiceNumber);
 
         return $invoice;
     }
