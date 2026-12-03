@@ -1,6 +1,17 @@
 # Release Notes
 
-## [Unreleased](https://github.com/NETipar/szamlazzhu/compare/v3.0.0...HEAD)
+## [Unreleased](https://github.com/NETipar/szamlazzhu/compare/v3.0.1...HEAD)
+
+## [v3.0.1](https://github.com/NETipar/szamlazzhu/compare/v3.0.0...v3.0.1) - 2026-12-03
+
+Ported the official szamlazz.hu PHP SDK changes v2.12.5 → v2.12.7. Both fix how responses are read; the request XML is unchanged.
+
+### Fixed
+
+- Response XML is parsed with `LIBXML_NOCDATA` (SDK 2.12.6). Error codes and messages sent in CDATA were dropped, so a failed receipt threw `Agent hiba: [], ` without the code and the message.
+- A failed taxpayer query with a CDATA message now throws `ResponseException` instead of a PHP `TypeError`.
+- On an Agent error the `ResponseException` code is now the szamlazz.hu error code instead of 0, for example `$e->getCode() === 338` for a duplicate receipt call ID (SDK 2.12.7). A non-numeric code (NAV taxpayer query) gives 0.
+- The exception message shows the original error code: a non-numeric taxpayer error code appears as, for example, `[INVALID_REQUEST]` instead of `[0]`. Action: only if you parse the message for the code, use `$e->getCode()` instead.
 
 ## [v3.0.0](https://github.com/NETipar/szamlazzhu/compare/v2.0.1...v3.0.0) - 2026-10-18
 
