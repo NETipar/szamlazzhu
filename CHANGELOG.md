@@ -1,6 +1,15 @@
 # Release Notes
 
-## [Unreleased](https://github.com/NETipar/szamlazzhu/compare/v3.0.1...HEAD)
+## [Unreleased](https://github.com/NETipar/szamlazzhu/compare/v3.0.2...HEAD)
+
+## [v3.0.2](https://github.com/NETipar/szamlazzhu/compare/v3.0.1...v3.0.2) - 2026-12-03
+
+Two fixes for cases where the live Számla Agent answers differently from what the package expected.
+
+### Fixed
+
+- An invoice without a `Seller` is no longer refused. The agent schema requires the `elado` element, so the request now carries it empty when the invoice has no seller. Before, szamlazz.hu answered `Agent hiba: [57], XML beolvasási hiba` unless the invoice had a `Seller`.
+- A failed invoice query now throws `ResponseException` instead of returning a successful response. szamlazz.hu answers a failed `getInvoiceData()`, for example for an unknown invoice number, with an error document in the XML body and no error header, and the package read the headers only. `$e->getCode()` is the szamlazz.hu error code, `7` for an unknown invoice. The same holds for every invoice request answered in XML (`SZAMLAZZHU_RESPONSE_TYPE=2`). Action: if you call `getInvoiceData()` for invoices that may not exist, catch `ResponseException` instead of checking `isSuccess()`.
 
 ## [v3.0.1](https://github.com/NETipar/szamlazzhu/compare/v3.0.0...v3.0.1) - 2026-12-03
 
