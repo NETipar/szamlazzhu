@@ -7,6 +7,7 @@ use NETipar\Szamlazzhu\Client;
 use NETipar\Szamlazzhu\Document\Invoice;
 use NETipar\Szamlazzhu\Document\Receipt;
 use NETipar\Szamlazzhu\Document\ReverseInvoice;
+use NETipar\Szamlazzhu\Entity\Buyer;
 use NETipar\Szamlazzhu\Enums\Currency;
 use NETipar\Szamlazzhu\Enums\InvoiceTemplate;
 use NETipar\Szamlazzhu\Enums\PaymentMethod;
@@ -135,5 +136,22 @@ it('sends simpleItems as the last invoice header element', function () {
 
         return assertTagsInOrder($body, ['fejlec', 'eusAfa', 'szamlaSablon', 'elonezetpdf', 'simpleItems'])
             && preg_match('/<simpleItems>(<!\[CDATA\[)?true(\]\]>)?<\/simpleItems>\s*<\/fejlec>/', $body) === 1;
+    });
+});
+
+it('sends an empty seller element when the invoice has no seller', function () {
+    fakePdfInvoiceResponse();
+
+    $invoice = new Invoice;
+    $invoice->setBuyer(new Buyer(name: 'Teszt Kft.', zipCode: '1234', city: 'Budapest', address: 'Fő utca 1.'));
+
+    app(Client::class)->generateInvoice($invoice);
+
+    Http::assertSent(function ($request) {
+        $body = (string) $request->body();
+
+        // The agent XSD requires the seller element between the header and the buyer.
+        return str_contains($body, '<elado/>')
+            && assertTagsInOrder($body, ['fejlec', 'elado', 'vevo']);
     });
 });

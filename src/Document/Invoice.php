@@ -126,9 +126,8 @@ class Invoice extends Document
         $data['beallitasok'] = $settings;
         $data['fejlec'] = $this->header->toXmlArray();
 
-        if ($this->seller !== null) {
-            $data['elado'] = $this->seller->toXmlArray();
-        }
+        // The agent XSD requires the seller element, even when it overrides nothing.
+        $data['elado'] = $this->seller?->toXmlArray() ?? [];
 
         if ($this->buyer !== null) {
             $data['vevo'] = $this->buyer->toXmlArray();
