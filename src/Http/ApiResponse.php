@@ -100,8 +100,11 @@ class ApiResponse
         }
 
         if ($this->isFailed()) {
+            $agentErrorCode = $this->responseObj?->getErrorCode();
+
             throw new ResponseException(
-                SzamlazzhuException::AGENT_ERROR.": [{$this->errorCode}], {$this->errorMsg}",
+                SzamlazzhuException::AGENT_ERROR.": [{$agentErrorCode}], {$this->errorMsg}",
+                is_numeric($agentErrorCode) ? (int) $agentErrorCode : 0,
             );
         }
 
@@ -245,7 +248,9 @@ class ApiResponse
         $previous = libxml_use_internal_errors(true);
 
         try {
-            return $extended ? new SimpleXmlExtended($xml) : new SimpleXMLElement($xml);
+            return $extended
+                ? new SimpleXmlExtended($xml, LIBXML_NOCDATA)
+                : new SimpleXMLElement($xml, LIBXML_NOCDATA);
         } catch (Exception $exception) {
             throw new ResponseException(
                 SzamlazzhuException::RESPONSE_XML_PARSE_FAILED.": {$exception->getMessage()}",

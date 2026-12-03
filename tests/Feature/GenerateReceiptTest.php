@@ -8,6 +8,7 @@ use NETipar\Szamlazzhu\Document\Receipt;
 use NETipar\Szamlazzhu\Entity\Buyer;
 use NETipar\Szamlazzhu\Enums\Currency;
 use NETipar\Szamlazzhu\Enums\PaymentMethod;
+use NETipar\Szamlazzhu\Exceptions\ResponseException;
 use NETipar\Szamlazzhu\Item\ReceiptItem;
 
 it('generates a receipt successfully', function () {
@@ -141,4 +142,43 @@ it('includes order number in receipt get xml only when set', function () {
     $receipt->getHeader()->setOrderNumber('ORD-42');
 
     expect($receipt->getHeader()->toGetXmlArray())->toBe(['rendelesSzam' => 'ORD-42']);
+});
+
+it('throws the agent error code and message of a cdata receipt error response', function () {
+    $receiptXml = '<?xml version="1.0" encoding="UTF-8"?>'
+        .'<xmlnyugtavalasz>'
+        .'<sikeres>false</sikeres>'
+        .'<hibakod><![CDATA[338]]></hibakod>'
+        .'<hibauzenet><![CDATA[Ismételt hívásazonosító]]></hibauzenet>'
+        .'</xmlnyugtavalasz>';
+
+    Http::fake([
+        'www.szamlazz.hu/*' => Http::response($receiptXml, 200, [
+            'Content-Type' => 'application/octet-stream',
+        ]),
+    ]);
+
+    $receipt = new Receipt;
+    $header = $receipt->getHeader();
+    $header->setCallId('CALL-1');
+    $header->setPrefix('NYGTA');
+    $header->setPaymentMethod(PaymentMethod::Cash);
+    $header->setCurrency(Currency::HUF);
+
+    $item = new ReceiptItem;
+    $item->setName('Eladó tétel');
+    $item->setNetUnitPrice(10000.0);
+    $item->setQuantity(1.0);
+    $item->setQuantityUnit('db');
+    $item->setVat('27');
+    $item->setNetPrice(10000.0);
+    $item->setVatAmount(2700.0);
+    $item->setGrossAmount(12700.0);
+    $receipt->addItem($item);
+
+    expect(fn () => app(Client::class)->generateReceipt($receipt))
+        ->toThrow(function (ResponseException $exception) {
+            expect($exception->getMessage())->toBe('Agent hiba: [338], Ismételt hívásazonosító')
+                ->and($exception->getCode())->toBe(338);
+        });
 });
