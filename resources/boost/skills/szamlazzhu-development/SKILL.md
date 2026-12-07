@@ -99,6 +99,8 @@ $result->getDocumentNumber();  // e.g. 'E-PREFIX-2026-001'
 $result->getPdfFile();         // PDF binary string or null
 ```
 
+Buyer tax number: use `taxNumber` for a Hungarian tax number (`12345678-1-42`) or one from outside the EU (country code optional), and `taxNumberEu` only for an EU VAT number with its country code (`DE123456789`). Never put a tax number from outside the EU in `taxNumberEu`: szamlazz.hu may report it to NAV as an EU VAT number.
+
 Simplified invoice image (`simpleItems`): `$invoice->getHeader()->setSimpleItems(true);`. Allowed on invoices, proforma, pre-payment and final invoices; delivery notes and corrective invoices throw `ValidationException` before the request is sent.
 
 ## Generate a receipt
