@@ -156,6 +156,18 @@ $result->getDocumentNumber(); // e.g. 'E-PREFIX-2026-001'
 $result->getPdfFile();        // PDF binary string or null
 ```
 
+### Buyer Tax Number
+
+The kind of tax number decides which `Buyer` property it goes in:
+
+| Tax number | Property | Example |
+|---|---|---|
+| Hungarian | `taxNumber` | `12345678-1-42` |
+| EU VAT number, with the country code | `taxNumberEu` | `DE123456789` |
+| From outside the EU, the country code is optional | `taxNumber` | |
+
+Never put a tax number from outside the EU in `taxNumberEu`: szamlazz.hu may report it to NAV as an EU VAT number.
+
 ### Simplified Invoice Image
 
 The line items can be printed in a simplified form on the invoice image (`simpleItems`):
