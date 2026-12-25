@@ -85,6 +85,8 @@ $client = app(Client::class);
 $result = $client->deleteProforma('REND-2026-001', LookupType::OrderNumber);
 ```
 
+A refused deletion throws a `ResponseException`, and so does an answer that is not from szamlazz.hu, such as the error page of a proxy.
+
 ## Generate Delivery Note
 
 Creating and sending a delivery note through the API. The structure of a delivery note is the same as an invoice.
