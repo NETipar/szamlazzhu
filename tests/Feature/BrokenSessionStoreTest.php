@@ -6,10 +6,7 @@ use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use Monolog\Handler\TestHandler;
-use Monolog\Level;
-use Monolog\LogRecord;
 use NETipar\Szamlazzhu\Client;
 use NETipar\Szamlazzhu\Document\Invoice;
 
@@ -48,17 +45,6 @@ function breakSessionStore(bool $reading = false, bool $writing = false): void
 function generateInvoiceNumber(): ?string
 {
     return app(Client::class)->generateInvoice(new Invoice)->getDocumentNumber();
-}
-
-/** @return array<int, LogRecord> */
-function warningsOf(string $channel): array
-{
-    $handler = Log::channel($channel)->getLogger()->getHandlers()[0];
-
-    return array_values(array_filter(
-        $handler->getRecords(),
-        fn (LogRecord $record) => $record->level === Level::Warning,
-    ));
 }
 
 beforeEach(function () {

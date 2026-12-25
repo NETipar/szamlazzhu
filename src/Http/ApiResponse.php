@@ -19,6 +19,7 @@ use NETipar\Szamlazzhu\Response\TaxPayerResponse;
 use NETipar\Szamlazzhu\Support\HasLogging;
 use NETipar\Szamlazzhu\Support\SimpleXmlExtended;
 use SimpleXMLElement;
+use Throwable;
 
 class ApiResponse
 {
@@ -155,12 +156,12 @@ class ApiResponse
             return;
         }
 
-        $disk = $this->config['storage']['disk'] ?? 'local';
         $pdfPath = $this->config['storage']['pdf_path'] ?? 'szamlazzhu/pdf';
         $fileName = $pdfPath.'/'.$this->documentNumber.'.pdf';
 
-        Storage::disk($disk)->put($fileName, $this->pdfFile);
-        $this->log(SzamlazzhuException::PDF_FILE_SAVE_SUCCESS.": {$fileName}");
+        if ($this->storeFile($fileName, $this->pdfFile, SzamlazzhuException::PDF_FILE_SAVE_FAILED)) {
+            $this->log(SzamlazzhuException::PDF_FILE_SAVE_SUCCESS.": {$fileName}");
+        }
     }
 
     private function saveResponseXml(): void
@@ -169,7 +170,6 @@ class ApiResponse
             return;
         }
 
-        $disk = $this->config['storage']['disk'] ?? 'local';
         $xmlPath = $this->config['storage']['xml_path'] ?? 'szamlazzhu/xml';
 
         $name = $this->schemaType->value;
@@ -190,7 +190,25 @@ class ApiResponse
             return;
         }
 
-        Storage::disk($disk)->put($fileName, $contents);
+        $this->storeFile($fileName, $contents, SzamlazzhuException::XML_FILE_SAVE_FAILED);
+    }
+
+    /**
+     * The document exists at szamlazz.hu by now: failing here would lose its number.
+     */
+    private function storeFile(string $path, string $contents, string $failureMessage): bool
+    {
+        try {
+            if (Storage::disk($this->config['storage']['disk'] ?? 'local')->put($path, $contents)) {
+                return true;
+            }
+
+            $this->warn("{$failureMessage}: {$path}");
+        } catch (Throwable $exception) {
+            $this->warn("{$failureMessage}: {$path} - {$exception->getMessage()}");
+        }
+
+        return false;
     }
 
     /**

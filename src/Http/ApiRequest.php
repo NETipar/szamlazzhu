@@ -7,7 +7,6 @@ namespace NETipar\Szamlazzhu\Http;
 use Exception;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use NETipar\Szamlazzhu\Exceptions\ConnectionException;
 use NETipar\Szamlazzhu\Exceptions\SzamlazzhuException;
 use NETipar\Szamlazzhu\Exceptions\XmlBuildException;
@@ -249,18 +248,6 @@ class ApiRequest
             $this->warn("The szamlazz.hu session could not be read: {$exception->getMessage()}");
 
             return null;
-        }
-    }
-
-    /**
-     * Writes to the default log channel of the application when the package has none, because the
-     * failure would show nowhere else. A log that cannot be written does not fail the request.
-     */
-    private function warn(string $message): void
-    {
-        try {
-            Log::channel($this->logChannel())->warning("[Szamlazzhu] {$message}");
-        } catch (Throwable) {
         }
     }
 

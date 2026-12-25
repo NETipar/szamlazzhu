@@ -59,7 +59,7 @@ SZAMLAZZHU_LOG_CHANNEL=null
 | `SZAMLAZZHU_STORAGE_DISK` | Laravel Storage disk name for file storage | `local` |
 | `SZAMLAZZHU_SAVE_PDF` | Automatically save PDF to storage | `true` |
 | `SZAMLAZZHU_SESSION_DRIVER` | Session driver (cache, file, database, null) | `cache` |
-| `SZAMLAZZHU_LOG_CHANNEL` | Laravel log channel name (null = only the [session warnings](#6-session-management) are logged) | `null` |
+| `SZAMLAZZHU_LOG_CHANNEL` | Laravel log channel name (null = only the [warnings](#failures-that-do-not-stop-the-request) are logged) | `null` |
 
 ## 4. Configuration File
 
@@ -104,10 +104,10 @@ return [
 - **timeout / connect_timeout**: HTTP request timeout values in seconds.
 - **aggregator**: Szamlazz.hu aggregator identifier (if applicable).
 - **storage**: Storage settings for saved files (PDF, XML).
-- **save_pdf**: Automatically save PDF to the specified Storage disk.
+- **save_pdf**: Automatically save PDF to the specified Storage disk. A PDF that [cannot be saved](#failures-that-do-not-stop-the-request) does not fail the request.
 - **save_request_xml / save_response_xml**: Useful XML saving for debugging purposes.
 - **session**: Settings for szamlazz.hu session management.
-- **log_channel**: Laravel log channel. If `null`, only the [session warnings](#6-session-management) are logged, to the application's default channel.
+- **log_channel**: Laravel log channel. If `null`, only the [warnings](#failures-that-do-not-stop-the-request) are logged, to the application's default channel.
 - **certification_path**: Path to the e-invoice certificate file (if used).
 
 ## 5. Usage
@@ -211,6 +211,21 @@ try {
     // General package error (parent of all above exceptions)
 }
 ```
+
+### Failures That Do Not Stop the Request
+
+Once szamlazz.hu has answered, the document exists, and your application needs its number. So these failures do not throw an exception, they are only logged as a warning, to the `log_channel`, or to the application's default log channel when that is `null`:
+
+- The PDF (`save_pdf`) or the answer (`save_response_xml`) cannot be saved, because the disk is full, unreachable or not configured. The PDF is still in the result, so you can save it elsewhere:
+
+```php
+$result = $client->generateInvoice($invoice);
+
+$number = $result->getDocumentNumber();
+$pdf = $result->toPdf();
+```
+
+- The [session](#6-session-management) cannot be read or stored.
 
 ### Exception Hierarchy
 
