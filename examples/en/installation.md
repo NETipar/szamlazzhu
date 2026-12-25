@@ -59,7 +59,7 @@ SZAMLAZZHU_LOG_CHANNEL=null
 | `SZAMLAZZHU_STORAGE_DISK` | Laravel Storage disk name for file storage | `local` |
 | `SZAMLAZZHU_SAVE_PDF` | Automatically save PDF to storage | `true` |
 | `SZAMLAZZHU_SESSION_DRIVER` | Session driver (cache, file, database, null) | `cache` |
-| `SZAMLAZZHU_LOG_CHANNEL` | Laravel log channel name (null = no logging) | `null` |
+| `SZAMLAZZHU_LOG_CHANNEL` | Laravel log channel name (null = only the [session warnings](#6-session-management) are logged) | `null` |
 
 ## 4. Configuration File
 
@@ -107,7 +107,7 @@ return [
 - **save_pdf**: Automatically save PDF to the specified Storage disk.
 - **save_request_xml / save_response_xml**: Useful XML saving for debugging purposes.
 - **session**: Settings for szamlazz.hu session management.
-- **log_channel**: Laravel log channel. If `null`, no logging is performed.
+- **log_channel**: Laravel log channel. If `null`, only the [session warnings](#6-session-management) are logged, to the application's default channel.
 - **certification_path**: Path to the e-invoice certificate file (if used).
 
 ## 5. Usage
@@ -174,6 +174,10 @@ SZAMLAZZHU_SESSION_CACHE_STORE=redis
 ```
 
 If `cache_store` is not specified (`null`), the application's default cache store is used.
+
+### When the session cannot be read or stored
+
+A failing session store, such as an unreachable Redis, does not fail the request, because the document may already exist at szamlazz.hu by then. The package logs a warning, and szamlazz.hu starts a new session with the next request. The warning goes to the `log_channel`, or to the application's default log channel when that is `null`.
 
 ## 7. Error Handling
 

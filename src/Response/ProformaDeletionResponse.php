@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace NETipar\Szamlazzhu\Response;
 
+use NETipar\Szamlazzhu\Exceptions\SzamlazzhuException;
 use NETipar\Szamlazzhu\Response\Contracts\ResponseContract;
+use SimpleXMLElement;
 
 class ProformaDeletionResponse implements ResponseContract
 {
@@ -39,11 +41,55 @@ class ProformaDeletionResponse implements ResponseContract
             $response->errorCode = $headers['szlahu_error_code'];
         }
 
-        if (! $response->isError()) {
-            $response->success = true;
+        if ($response->isError()) {
+            return $response;
         }
 
+        $answer = self::parseXml($data['body'] ?? null);
+        $done = trim((string) $answer?->sikeres);
+
+        if ($answer !== null && $done === 'false') {
+            $response->errorCode = trim((string) $answer->hibakod) ?: null;
+            $response->errorMessage = trim((string) $answer->hibauzenet) ?: SzamlazzhuException::AGENT_REQUEST_REFUSED;
+
+            return $response;
+        }
+
+        $response->success = $done === 'true' || self::hasAgentHeader($headers);
+
         return $response;
+    }
+
+    /**
+     * The body need not be XML: an answer may tell everything in its headers.
+     */
+    private static function parseXml(mixed $body): ?SimpleXMLElement
+    {
+        if (! is_string($body)) {
+            return null;
+        }
+
+        $previous = libxml_use_internal_errors(true);
+        $xml = simplexml_load_string($body);
+
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        return $xml === false ? null : $xml;
+    }
+
+    /**
+     * @param  array<string, mixed>  $headers
+     */
+    private static function hasAgentHeader(array $headers): bool
+    {
+        foreach (array_keys($headers) as $name) {
+            if (str_starts_with($name, 'szlahu_')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function getDocumentNumber(): ?string

@@ -193,15 +193,36 @@ class ApiResponse
         Storage::disk($disk)->put($fileName, $contents);
     }
 
+    /**
+     * The answer of another server, such as the error page of a proxy, is not a success.
+     */
     private function checkFields(): void
     {
-        if ($this->isInvoiceResponse() && $this->responseType === ResponseType::Text) {
-            $keys = implode(',', array_keys($this->rawHeaders()));
+        $isFromAgent = match (true) {
+            $this->isInvoiceResponse() => $this->hasAgentHeader() || $this->isAgentDocument(),
+            $this->isProformaResponse() => $this->responseObj?->isSuccess() || $this->responseObj?->isError(),
+            default => true,
+        };
 
-            if (! preg_match('/(szlahu_)/', $keys)) {
-                throw new ResponseException(SzamlazzhuException::NO_SZLAHU_KEY_IN_HEADER);
-            }
+        if (! $isFromAgent) {
+            throw new ResponseException(SzamlazzhuException::NO_SZLAHU_KEY_IN_HEADER);
         }
+    }
+
+    private function hasAgentHeader(): bool
+    {
+        $keys = implode(',', array_keys($this->rawHeaders()));
+
+        return preg_match('/(szlahu_)/', $keys) === 1;
+    }
+
+    private function isAgentDocument(): bool
+    {
+        if ($this->responseType !== ResponseType::Xml || $this->xmlData === null) {
+            return false;
+        }
+
+        return isset($this->xmlData->sikeres) || $this->xmlData->getName() === 'szamla';
     }
 
     private function buildResponseTextData(): void
@@ -217,7 +238,7 @@ class ApiResponse
             $content = base64_encode($this->rawBody());
         } else {
             $downloadPdf = $this->config['download_pdf'] ?? true;
-            $content = $downloadPdf ? base64_encode($this->rawBody()) : $this->rawBody();
+            $content = $downloadPdf ? base64_encode($this->rawBody()) : htmlspecialchars($this->rawBody());
         }
 
         $xmlData->addChild('body', $content);
