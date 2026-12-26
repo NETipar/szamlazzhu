@@ -14,5 +14,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # This is a library: keep the supported versions when a new major comes out.
+    versioning-strategy: "widen"
     labels:
       - "dependencies"
