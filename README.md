@@ -467,7 +467,7 @@ SZAMLAZZHU_LOG_CHANNEL=null
 
 The session driver supports `cache` (default), `file`, `database`, and `null` (for testing).
 
-A session that cannot be read or stored does not fail the request: szamlazz.hu starts a new session, and the package logs a warning, to the application's default log channel when `SZAMLAZZHU_LOG_CHANNEL` is not set.
+A session that cannot be read or stored does not fail the request: szamlazz.hu starts a new session, and the package logs a warning, to the application's default log channel when `SZAMLAZZHU_LOG_CHANNEL` is not set. The same goes for a PDF that cannot be saved to the storage disk: the result still holds the number of the document and the PDF.
 
 For the `database` session driver, publish and run the migration first:
 

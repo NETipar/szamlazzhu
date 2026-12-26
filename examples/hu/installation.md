@@ -59,7 +59,7 @@ SZAMLAZZHU_LOG_CHANNEL=null
 | `SZAMLAZZHU_STORAGE_DISK` | Laravel Storage disk neve a fájlok tárolásához | `local` |
 | `SZAMLAZZHU_SAVE_PDF` | PDF automatikus mentése a tárolóra | `true` |
 | `SZAMLAZZHU_SESSION_DRIVER` | Session driver (cache, file, database, null) | `cache` |
-| `SZAMLAZZHU_LOG_CHANNEL` | Laravel log csatorna neve (null = csak a [session-figyelmeztetések](#6-session-kezelés) kerülnek a naplóba) | `null` |
+| `SZAMLAZZHU_LOG_CHANNEL` | Laravel log csatorna neve (null = csak a [figyelmeztetések](#a-kérést-nem-megállító-hibák) kerülnek a naplóba) | `null` |
 
 ## 4. Konfigurációs fájl
 
@@ -104,10 +104,10 @@ return [
 - **timeout / connect_timeout**: HTTP kérés timeout értékek másodpercben.
 - **aggregator**: Szamlazz.hu aggregátor azonosító (ha van).
 - **storage**: A mentett fájlok (PDF, XML) tárolásának beállításai.
-- **save_pdf**: PDF automatikus mentése a megadott Storage disk-re.
+- **save_pdf**: PDF automatikus mentése a megadott Storage disk-re. Ha a PDF [nem menthető](#a-kérést-nem-megállító-hibák), a kérés attól még sikeres.
 - **save_request_xml / save_response_xml**: Debug célra hasznos XML mentés.
 - **session**: A szamlazz.hu session kezelésnek beállításai.
-- **log_channel**: Laravel log csatorna. Ha `null`, csak a [session-figyelmeztetések](#6-session-kezelés) kerülnek a naplóba, az alkalmazás alapértelmezett csatornájára.
+- **log_channel**: Laravel log csatorna. Ha `null`, csak a [figyelmeztetések](#a-kérést-nem-megállító-hibák) kerülnek a naplóba, az alkalmazás alapértelmezett csatornájára.
 - **certification_path**: E-számla tanúsítvány fájl elérési útja (ha használt).
 
 ## 5. Használat
@@ -211,6 +211,21 @@ try {
     // Általános csomag hiba (minden fenti kivétel szülője)
 }
 ```
+
+### A kérést nem megállító hibák
+
+A szamlazz.hu válasza után a bizonylat már létezik, és az alkalmazásnak szüksége van a számára. Ezért ezek a hibák nem dobnak kivételt, csak figyelmeztetésként kerülnek a naplóba, a `log_channel` csatornára, vagy ha az `null`, az alkalmazás alapértelmezett csatornájára:
+
+- A PDF (`save_pdf`) vagy a válasz (`save_response_xml`) nem menthető, mert a disk megtelt, nem érhető el vagy nincs beállítva. A PDF ilyenkor is ott van az eredményben, így máshová elmentheted:
+
+```php
+$result = $client->generateInvoice($invoice);
+
+$number = $result->getDocumentNumber();
+$pdf = $result->toPdf();
+```
+
+- A [session](#6-session-kezelés) nem olvasható vagy nem tárolható.
 
 ### Kivétel hierarchia
 
