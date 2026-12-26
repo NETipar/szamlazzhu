@@ -85,6 +85,8 @@ $client = app(Client::class);
 $result = $client->deleteProforma('REND-2026-001', LookupType::OrderNumber);
 ```
 
+Az elutasított törlés `ResponseException` kivételt dob, és az olyan válasz is, amely nem a szamlazz.hu-tól jön, például egy proxy hibaoldala.
+
 ## Szállítólevél generálás
 
 Szállítólevél létrehozása és küldés az API-n keresztül. A szállítólevél felépítése megegyezik a számláéval.
