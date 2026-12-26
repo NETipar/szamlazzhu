@@ -11,6 +11,7 @@ use NETipar\Szamlazzhu\Entity\Seller;
 use NETipar\Szamlazzhu\Header\DocumentHeader;
 use NETipar\Szamlazzhu\Header\InvoiceHeader;
 use NETipar\Szamlazzhu\Waybill\Waybill;
+use SensitiveParameter;
 
 class Invoice extends Document
 {
@@ -119,7 +120,7 @@ class Invoice extends Document
      * @param  array<string, mixed>  $settings
      * @return array<string, mixed>
      */
-    public function toXmlArray(array $settings): array
+    public function toXmlArray(#[SensitiveParameter] array $settings): array
     {
         $data = [];
 
@@ -148,7 +149,7 @@ class Invoice extends Document
      * @param  array<string, mixed>  $settings
      * @return array<string, mixed>
      */
-    public function toCreditsXmlArray(array $settings): array
+    public function toCreditsXmlArray(#[SensitiveParameter] array $settings): array
     {
         $data = [];
 
@@ -169,7 +170,7 @@ class Invoice extends Document
      * @param  array<string, mixed>  $settings
      * @return array<string, mixed>
      */
-    public function toReverseXmlArray(array $settings): array
+    public function toReverseXmlArray(#[SensitiveParameter] array $settings): array
     {
         $data = [];
 

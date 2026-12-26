@@ -6,6 +6,7 @@ namespace NETipar\Szamlazzhu\Document;
 
 use NETipar\Szamlazzhu\Header\DocumentHeader;
 use NETipar\Szamlazzhu\Header\ReverseInvoiceHeader;
+use SensitiveParameter;
 
 class ReverseInvoice extends Document
 {
@@ -29,7 +30,7 @@ class ReverseInvoice extends Document
      * @param  array<string, mixed>  $settings
      * @return array<string, mixed>
      */
-    public function toXmlArray(array $settings): array
+    public function toXmlArray(#[SensitiveParameter] array $settings): array
     {
         $data = [];
 

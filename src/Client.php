@@ -24,6 +24,7 @@ use NETipar\Szamlazzhu\Http\ApiRequestFactory;
 use NETipar\Szamlazzhu\Http\ApiResponse;
 use NETipar\Szamlazzhu\Session\SessionManager;
 use NETipar\Szamlazzhu\Support\HasLogging;
+use SensitiveParameter;
 
 class Client
 {
@@ -43,7 +44,7 @@ class Client
      * @param  array<string, mixed>  $config
      */
     public function __construct(
-        array $config,
+        #[SensitiveParameter] array $config,
         SessionManager $sessionManager,
         ?ApiRequestFactory $apiRequestFactory = null,
     ) {
@@ -275,7 +276,7 @@ class Client
      * @param  array<string, mixed>  $config
      * @return array<string, mixed>
      */
-    private function buildSettings(RequestType $requestType, Document|TaxPayer $entity, array $config): array
+    private function buildSettings(RequestType $requestType, Document|TaxPayer $entity, #[SensitiveParameter] array $config): array
     {
         $settings = [
             'szamlaagentkulcs' => $config['api_key'] ?? '',
@@ -298,7 +299,7 @@ class Client
      * @param  array<string, mixed>  $config
      * @return array<string, mixed>
      */
-    private function invoiceCreationSettings(Document|TaxPayer $entity, array $config): array
+    private function invoiceCreationSettings(Document|TaxPayer $entity, #[SensitiveParameter] array $config): array
     {
         return [
             'eszamla' => $entity instanceof Document && $entity->getHeader()->isInvoice(),
@@ -315,7 +316,7 @@ class Client
      * @param  array<string, mixed>  $config
      * @return array<string, mixed>
      */
-    private function reverseInvoiceSettings(Document|TaxPayer $entity, array $config): array
+    private function reverseInvoiceSettings(Document|TaxPayer $entity, #[SensitiveParameter] array $config): array
     {
         return [
             'eszamla' => $entity instanceof Document && $entity->getHeader()->isInvoice(),
@@ -330,7 +331,7 @@ class Client
      * @param  array<string, mixed>  $config
      * @return array<string, mixed>
      */
-    private function payInvoiceSettings(Document|TaxPayer $entity, array $config): array
+    private function payInvoiceSettings(Document|TaxPayer $entity, #[SensitiveParameter] array $config): array
     {
         if (! $entity instanceof Invoice) {
             return [];
@@ -348,7 +349,7 @@ class Client
      * @param  array<string, mixed>  $config
      * @return array<string, mixed>
      */
-    private function invoiceLookupSettings(Document|TaxPayer $entity, array $config, bool $forPdf): array
+    private function invoiceLookupSettings(Document|TaxPayer $entity, #[SensitiveParameter] array $config, bool $forPdf): array
     {
         if (! $entity instanceof Invoice) {
             return [];
@@ -378,7 +379,7 @@ class Client
      * @param  array<string, mixed>  $settings
      * @return array<string, mixed>
      */
-    private function buildXmlData(RequestType $type, Document|TaxPayer $entity, array $settings): array
+    private function buildXmlData(RequestType $type, Document|TaxPayer $entity, #[SensitiveParameter] array $settings): array
     {
         if ($entity instanceof TaxPayer) {
             return array_merge(
@@ -418,7 +419,7 @@ class Client
     /**
      * @param  array<string, mixed>  $config
      */
-    private function resolveResponseType(RequestType $type, array $config): ResponseType
+    private function resolveResponseType(RequestType $type, #[SensitiveParameter] array $config): ResponseType
     {
         if ($type === RequestType::GetTaxPayer) {
             return ResponseType::TaxPayerXml;

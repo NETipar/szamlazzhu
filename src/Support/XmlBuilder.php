@@ -7,6 +7,7 @@ namespace NETipar\Szamlazzhu\Support;
 use DOMDocument;
 use NETipar\Szamlazzhu\Exceptions\SzamlazzhuException;
 use NETipar\Szamlazzhu\Exceptions\XmlBuildException;
+use SensitiveParameter;
 use SimpleXMLElement;
 
 class XmlBuilder
@@ -132,7 +133,7 @@ class XmlBuilder
     /**
      * @param  array<string, mixed>  $data
      */
-    public function buildXml(string $rootName, array $data, string $xmlNs, string $schemaLocation): string
+    public function buildXml(string $rootName, #[SensitiveParameter] array $data, string $xmlNs, string $schemaLocation): string
     {
         $xmlBase = $this->getXmlBase($rootName, $xmlNs, $schemaLocation);
         $xml = new SimpleXmlExtended($xmlBase);
@@ -151,7 +152,7 @@ class XmlBuilder
     /**
      * @param  array<array-key, mixed>  $data
      */
-    public function arrayToXml(array $data, SimpleXmlExtended &$xml): void
+    public function arrayToXml(#[SensitiveParameter] array $data, SimpleXmlExtended &$xml): void
     {
         foreach ($data as $key => $value) {
             if (is_array($value)) {
@@ -196,7 +197,21 @@ class XmlBuilder
             throw new XmlBuildException(SzamlazzhuException::XML_DATA_BUILD_FAILED);
         }
 
-        $xmlDocument->loadXML($source);
+        // A warning about an invalid character would carry the whole XML, and the API key in it.
+        $previousState = libxml_use_internal_errors(true);
+        libxml_clear_errors();
+
+        $isLoaded = $xmlDocument->loadXML($source);
+        $error = libxml_get_errors()[0] ?? null;
+
+        libxml_clear_errors();
+        libxml_use_internal_errors($previousState);
+
+        if (! $isLoaded) {
+            $reason = $error === null ? '.' : " a {$error->line}. sorban: {$error->message}.";
+
+            throw new XmlBuildException(SzamlazzhuException::XML_NOT_VALID.$reason);
+        }
 
         return $xmlDocument;
     }
