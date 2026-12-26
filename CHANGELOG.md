@@ -1,6 +1,27 @@
 # Release Notes
 
-## [Unreleased](https://github.com/NETipar/szamlazzhu/compare/v3.0.2...HEAD)
+## [Unreleased](https://github.com/NETipar/szamlazzhu/compare/v3.1.0...HEAD)
+
+## [v3.1.0](https://github.com/NETipar/szamlazzhu/compare/v3.0.2...v3.1.0) - 2026-12-26
+
+Guzzle 8 support, and fixes for cases where an application could lose the number of a document that szamlazz.hu had already issued. The config and the migrations are unchanged, and so is the request XML.
+
+### Added
+
+- Guzzle 8 is supported next to Guzzle 7: the package requires `guzzlehttp/guzzle` `^7.19.1||^8.8.1`. Laravel accepts Guzzle 8 from 13.26 on, Laravel 12 only Guzzle 7.
+- PHP 8.6 is tested with Laravel 13.
+
+### Changed
+
+- The minimum Guzzle 7 version is 7.19.1 instead of 7.5, so the package is not installed next to a Guzzle affected by [GHSA-jxpx-53gf-mvvw](https://github.com/guzzle/guzzle/security/advisories/GHSA-jxpx-53gf-mvvw). Action: update with `composer update netipar/szamlazzhu --with-all-dependencies`. If your lock file holds an older Guzzle, the command without the flag keeps the current version of the package and reports no error. On Laravel 13 the flag may also move your application to Guzzle 8.
+- A session or a file that cannot be stored is logged as a warning, to the default log channel of the application when `SZAMLAZZHU_LOG_CHANNEL` is not set. Before, nothing was logged without that setting. Everything else is still logged only to the configured channel.
+
+### Fixed
+
+- A PDF that cannot be saved (`SZAMLAZZHU_SAVE_PDF`, on by default) no longer fails the request. The document exists at szamlazz.hu by then, but the exception hid its number, and a retry could issue a second one. The result now holds the document number and the PDF. The same holds for the saved answer (`SZAMLAZZHU_SAVE_RESPONSE_XML`). Action: if you noticed a failed save by the exception, watch for the warning in the log, or store the content of `toPdf()` yourself.
+- A session store that fails, such as an unreachable Redis, no longer fails the request, for the same reason. szamlazz.hu starts a new session with the next request.
+- An answer that is not from szamlazz.hu, such as the error page of a proxy, no longer counts as a success in `deleteProforma()` and in the invoice requests answered in XML (`getInvoiceData()`, `SZAMLAZZHU_RESPONSE_TYPE=2`). It throws `ResponseException`. Action: if your tests fake these answers, give them a `szlahu_*` header, a `sikeres` element or a `szamla` document.
+- `deleteProforma()` throws `ResponseException` with the szamlazz.hu error code and message when the refusal is only in the XML body. Before, it returned a successful response.
 
 ## [v3.0.2](https://github.com/NETipar/szamlazzhu/compare/v3.0.1...v3.0.2) - 2026-12-03
 
