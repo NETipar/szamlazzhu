@@ -277,6 +277,8 @@ $result = $client->deleteProforma('D-PREFIX-2026-001');
 $result = $client->deleteProforma('REND-2026-001', LookupType::OrderNumber);
 ```
 
+A refused deletion throws a `ResponseException`, and so does an answer that is not from szamlazz.hu, such as the error page of a proxy.
+
 ## Available enums
 
 Always use enum cases instead of raw strings:
@@ -362,6 +364,8 @@ SZAMLAZZHU_SAVE_PDF=true
 SZAMLAZZHU_TIMEOUT=30
 SZAMLAZZHU_SESSION_DRIVER=cache
 ```
+
+A session store or a storage disk that fails does not fail the request, and the result still holds the document number and the PDF: the package logs a warning, to the application's default log channel when `SZAMLAZZHU_LOG_CHANNEL` is not set.
 
 Publish config with: `php artisan vendor:publish --tag=szamlazzhu-config` (the `szamlazzhu` tag publishes the config and the sessions migration together)
 

@@ -14,6 +14,7 @@ use NETipar\Szamlazzhu\Session\SessionManager;
 use NETipar\Szamlazzhu\Support\HasLogging;
 use NETipar\Szamlazzhu\Support\XmlBuilder;
 use NETipar\Szamlazzhu\Support\XmlValidator;
+use Throwable;
 
 class ApiRequest
 {
@@ -112,7 +113,7 @@ class ApiRequest
      */
     private function sendRequest(string $fileName, string $xmlContent, array $attachments = []): Response
     {
-        $sessionId = $this->sessionManager->getSessionId($this->apiKeyHash());
+        $sessionId = $this->storedSessionId();
 
         $pendingRequest = Http::timeout($this->timeout)
             ->withHeaders($this->buildHeaders());
@@ -217,9 +218,36 @@ class ApiRequest
             }
         }
 
-        if ($sessionId !== null) {
+        if ($sessionId === null) {
+            return;
+        }
+
+        try {
             $this->sessionManager->setSessionId($this->apiKeyHash(), $sessionId);
-            $this->log('Session ID updated.');
+        } catch (Throwable $exception) {
+            // The document exists at szamlazz.hu by now: failing here would lose its number. The
+            // message of a failed query quotes the values, so the session ID is taken out of it.
+            $reason = str_replace($sessionId, '***', $exception->getMessage());
+            $this->warn("The szamlazz.hu session could not be stored: {$reason}");
+
+            return;
+        }
+
+        $this->log('Session ID updated.');
+    }
+
+    /**
+     * Without the stored session szamlazz.hu only starts a new one, so a failure to read it does
+     * not stop the request.
+     */
+    private function storedSessionId(): ?string
+    {
+        try {
+            return $this->sessionManager->getSessionId($this->apiKeyHash());
+        } catch (Throwable $exception) {
+            $this->warn("The szamlazz.hu session could not be read: {$exception->getMessage()}");
+
+            return null;
         }
     }
 
