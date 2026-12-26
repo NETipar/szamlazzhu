@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace NETipar\Szamlazzhu\Document;
 
 use NETipar\Szamlazzhu\Header\ProformaHeader;
+use SensitiveParameter;
 
 class Proforma extends Invoice
 {
@@ -23,7 +24,7 @@ class Proforma extends Invoice
      * @param  array<string, mixed>  $settings
      * @return array<string, mixed>
      */
-    public function toDeleteXmlArray(array $settings): array
+    public function toDeleteXmlArray(#[SensitiveParameter] array $settings): array
     {
         $data = [];
 

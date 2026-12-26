@@ -6,6 +6,7 @@ namespace NETipar\Szamlazzhu\Document;
 
 use NETipar\Szamlazzhu\Header\DocumentHeader;
 use NETipar\Szamlazzhu\Item\Item;
+use SensitiveParameter;
 
 abstract class Document
 {
@@ -33,7 +34,7 @@ abstract class Document
      * @param  array<string, mixed>  $settings
      * @return array<string, mixed>
      */
-    abstract public function toXmlArray(array $settings): array;
+    abstract public function toXmlArray(#[SensitiveParameter] array $settings): array;
 
     /**
      * @return array<string, array<string, mixed>>

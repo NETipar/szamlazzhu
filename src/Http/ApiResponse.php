@@ -18,6 +18,7 @@ use NETipar\Szamlazzhu\Response\ReceiptResponse;
 use NETipar\Szamlazzhu\Response\TaxPayerResponse;
 use NETipar\Szamlazzhu\Support\HasLogging;
 use NETipar\Szamlazzhu\Support\SimpleXmlExtended;
+use SensitiveParameter;
 use SimpleXMLElement;
 use Throwable;
 
@@ -53,7 +54,7 @@ class ApiResponse
     public function __construct(
         private readonly array $rawResponse,
         ResponseType $responseType,
-        array $config = [],
+        #[SensitiveParameter] array $config = [],
     ) {
         $this->schemaType = SchemaType::tryFrom($rawResponse['headers']['schema-type'] ?? 'invoice') ?? SchemaType::Invoice;
         $this->responseType = $responseType;

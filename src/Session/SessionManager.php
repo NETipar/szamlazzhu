@@ -10,6 +10,7 @@ use NETipar\Szamlazzhu\Session\Drivers\CacheSessionStore;
 use NETipar\Szamlazzhu\Session\Drivers\DatabaseSessionStore;
 use NETipar\Szamlazzhu\Session\Drivers\FileSessionStore;
 use NETipar\Szamlazzhu\Session\Drivers\NullSessionStore;
+use SensitiveParameter;
 
 /**
  * The legacy `prefix` and `store` keys are still read as fallbacks for `cache_prefix` and `cache_store`.
@@ -36,7 +37,7 @@ class SessionManager
     /**
      * @param  array{session?: SessionConfig}  $config
      */
-    public function __construct(array $config)
+    public function __construct(#[SensitiveParameter] array $config)
     {
         $sessionConfig = $config['session'] ?? [];
 

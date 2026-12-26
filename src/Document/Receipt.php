@@ -9,6 +9,7 @@ use NETipar\Szamlazzhu\Entity\Buyer;
 use NETipar\Szamlazzhu\Entity\Seller;
 use NETipar\Szamlazzhu\Header\DocumentHeader;
 use NETipar\Szamlazzhu\Header\ReceiptHeader;
+use SensitiveParameter;
 
 class Receipt extends Document
 {
@@ -69,7 +70,7 @@ class Receipt extends Document
      * @param  array<string, mixed>  $settings
      * @return array<string, mixed>
      */
-    public function toXmlArray(array $settings): array
+    public function toXmlArray(#[SensitiveParameter] array $settings): array
     {
         $data = [];
 
@@ -93,7 +94,7 @@ class Receipt extends Document
      * @param  array<string, mixed>  $settings
      * @return array<string, mixed>
      */
-    public function toReverseXmlArray(array $settings): array
+    public function toReverseXmlArray(#[SensitiveParameter] array $settings): array
     {
         $data = [];
 
@@ -107,7 +108,7 @@ class Receipt extends Document
      * @param  array<string, mixed>  $settings
      * @return array<string, mixed>
      */
-    public function toGetXmlArray(array $settings): array
+    public function toGetXmlArray(#[SensitiveParameter] array $settings): array
     {
         $data = [];
 
@@ -121,7 +122,7 @@ class Receipt extends Document
      * @param  array<string, mixed>  $settings
      * @return array<string, mixed>
      */
-    public function toSendXmlArray(array $settings): array
+    public function toSendXmlArray(#[SensitiveParameter] array $settings): array
     {
         $data = [];
 

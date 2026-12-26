@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace NETipar\Szamlazzhu\Http;
 
 use Exception;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use NETipar\Szamlazzhu\Exceptions\ConnectionException;
@@ -14,6 +15,7 @@ use NETipar\Szamlazzhu\Session\SessionManager;
 use NETipar\Szamlazzhu\Support\HasLogging;
 use NETipar\Szamlazzhu\Support\XmlBuilder;
 use NETipar\Szamlazzhu\Support\XmlValidator;
+use SensitiveParameter;
 use Throwable;
 
 class ApiRequest
@@ -37,7 +39,7 @@ class ApiRequest
      * @param  array<string, string>  $customHeaders
      */
     public function __construct(
-        array $config,
+        #[SensitiveParameter] array $config,
         private readonly XmlBuilder $xmlBuilder,
         private readonly XmlValidator $xmlValidator,
         private readonly SessionManager $sessionManager,
@@ -56,7 +58,7 @@ class ApiRequest
      * @param  array<int, string>  $attachments
      * @return array{headers: array<string, string>, body: string}
      */
-    public function send(string $type, array $xmlData, array $attachments = []): array
+    public function send(string $type, #[SensitiveParameter] array $xmlData, array $attachments = []): array
     {
         $schemaMapping = XmlBuilder::getSchemaMapping();
 
@@ -95,7 +97,7 @@ class ApiRequest
         return $this->logChannelConfig;
     }
 
-    private function validateXml(string $xmlContent): void
+    private function validateXml(#[SensitiveParameter] string $xmlContent): void
     {
         $errors = $this->xmlValidator->checkValidXml($xmlContent);
 
@@ -111,7 +113,7 @@ class ApiRequest
     /**
      * @param  array<int, string>  $attachments
      */
-    private function sendRequest(string $fileName, string $xmlContent, array $attachments = []): Response
+    private function sendRequest(string $fileName, #[SensitiveParameter] string $xmlContent, array $attachments = []): Response
     {
         $sessionId = $this->storedSessionId();
 
@@ -135,9 +137,14 @@ class ApiRequest
             );
         }
 
+        // The XML holds the API key. As a stream it does not show in the stack trace of the HTTP client.
+        $xmlStream = Utils::tryFopen('php://temp', 'r+');
+        fwrite($xmlStream, $xmlContent);
+        rewind($xmlStream);
+
         $pendingRequest = $pendingRequest->attach(
             $fileName,
-            $xmlContent,
+            $xmlStream,
             $fileName.'.xml',
         );
 
