@@ -1,6 +1,16 @@
 # Release Notes
 
-## [Unreleased](https://github.com/NETipar/szamlazzhu/compare/v3.1.0...HEAD)
+## [Unreleased](https://github.com/NETipar/szamlazzhu/compare/v3.1.1...HEAD)
+
+## [v3.1.1](https://github.com/NETipar/szamlazzhu/compare/v3.1.0...v3.1.1) - 2026-12-26
+
+Two fixes, one of them for the API key in error reports. The config and the migrations are unchanged, and so is the request XML.
+
+### Fixed
+
+- The API key no longer shows in stack traces. Error trackers that collect the arguments of the calls got it in readable form when a request failed, for example when szamlazz.hu could not be reached. The parameters that carry the key are marked with `#[SensitiveParameter]`, and the request XML goes to the HTTP client as a stream. Action: if your error tracker collects arguments, look for the key in its earlier reports of failed szamlazz.hu requests, and replace the key if you find it.
+- A valid request is no longer refused with `Az összeállított XML nem érvényes` because of an earlier parse in the same process. The package took every error in the shared libxml buffer for its own, for example the ones that the HTML of an email template left behind in a queue worker.
+- A text with a character that XML does not allow, such as a control character in the invoice comment, throws `XmlBuildException`, as documented. Before, the warning of PHP became an `ErrorException`. Action: only if you catch `ErrorException` for this case, catch `XmlBuildException` instead.
 
 ## [v3.1.0](https://github.com/NETipar/szamlazzhu/compare/v3.0.2...v3.1.0) - 2026-12-26
 
